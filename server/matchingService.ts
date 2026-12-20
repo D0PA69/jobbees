@@ -11,7 +11,7 @@ import {
 } from '../shared/matching';
 import { UserRole } from '../shared/rbac';
 import { ApplicationStage, JobOpportunity } from '../src/types/jobbees';
-import { analyzeJobFit } from '../src/utils/careerEngine';
+import { analyzeJobFit } from './jobFitBuilder';
 import { writeAuditLog } from './authz';
 import { recordConsentEvent } from './delegation';
 import { evaluateEvidenceBasedJobMatch } from './jobMatcher';

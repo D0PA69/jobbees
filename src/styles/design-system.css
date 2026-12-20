@@ -78,12 +78,6 @@ body {
   text-align: start;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 main,
 section,
 article,
@@ -306,10 +300,15 @@ a {
   color: var(--text-on-light);
 }
 
-.surface-dark {
+.surface-dark,
+.folio-panel-dark {
   background-color: var(--espresso);
   color: var(--text-on-dark);
   color-scheme: dark;
+  --status-err: #ff9e8d;
+  --status-err-bg: rgba(255, 158, 141, 0.14);
+  --status-ok: #8de0ac;
+  --status-ok-bg: rgba(141, 224, 172, 0.12);
 }
 
 /* Typography utilities */
@@ -425,7 +424,7 @@ a {
 }
 
 .btn-compact {
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding: 0.45rem 1rem;
   font-size: 0.84rem;
 }

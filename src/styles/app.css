@@ -334,7 +334,7 @@
   position: relative;
   min-block-size: calc(100dvh - var(--header-height));
   display: grid;
-  align-items: stretch;
+  align-items: center;
   background-color: var(--ivory);
   border-block-end: 1px solid var(--hairline-light);
   overflow: clip;
@@ -344,9 +344,63 @@
   width: min(100% - (var(--gutter) * 2), var(--container-max));
   margin-inline: auto;
   display: grid;
-  grid-template-columns: 1fr;
-  align-items: center;
-  padding-block: clamp(3.5rem, 8vh, 6rem);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: clamp(1.75rem, 4vw, 3.5rem);
+  align-items: end;
+  padding-block: clamp(2.5rem, 6vh, 4.5rem);
+}
+
+.hero-dossier-panel {
+  border: 1px solid var(--hairline-light-strong);
+  background: linear-gradient(180deg, rgba(213, 199, 173, 0.28) 0%, rgba(245, 240, 229, 0.92) 100%);
+  padding: clamp(1.25rem, 2.2vw, 1.85rem);
+  display: grid;
+  gap: 1rem;
+}
+
+.hero-dossier-rows {
+  display: grid;
+  gap: 0.75rem;
+  border-block: 1px solid var(--hairline-light);
+  padding-block: 0.85rem;
+}
+
+.hero-dossier-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 1080px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    align-items: center;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .hero-section {
+    min-block-size: auto;
+  }
+  .hero-grid {
+    padding-block: 1.25rem 1.75rem;
+    gap: 1.25rem;
+  }
+  .hero-copy-col {
+    gap: 0.85rem;
+  }
+  .hero-section .display-hero {
+    font-size: clamp(2rem, 5vw, 3rem);
+  }
+  .hero-lower-split {
+    padding-block-start: 0.85rem;
+    gap: 1rem;
+  }
+  .hero-lead-actions {
+    gap: 0.85rem;
+  }
 }
 
 .hero-copy-col {
@@ -974,12 +1028,12 @@
 .footer-link-btn {
   background: transparent;
   border: 0;
-  padding: 0.3rem 0;
+  padding: 0.45rem 0;
   color: var(--text-on-dark-muted);
   font-size: 0.9rem;
   text-align: start;
   cursor: pointer;
-  min-block-size: 36px;
+  min-block-size: 44px;
 }
 
 .footer-link-btn:hover {

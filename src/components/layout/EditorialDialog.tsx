@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 interface EditorialDialogProps {
   open: boolean;
@@ -16,7 +16,7 @@ export function EditorialDialog({
   children,
 }: EditorialDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useRef(`dlg-title-${Math.random().toString(36).slice(2, 8)}`).current;
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -94,9 +94,9 @@ export function EditorialDialog({
           }}
         >
           <div>
-            <h1 id={titleId} className="display-sub">
+            <h2 id={titleId} className="display-sub">
               {title}
-            </h1>
+            </h2>
           </div>
           <button
             type="button"

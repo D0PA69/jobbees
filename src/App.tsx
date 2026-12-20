@@ -1,22 +1,48 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { JobbeesProvider, useJobbees } from './context/JobbeesContext';
 import { PlanId } from './types/jobbees';
 import { SiteHeader } from './components/layout/SiteHeader';
-import { AuthModal } from './components/layout/AuthModal';
-import { BillingModal, ConsultationModal } from './components/layout/BillingAndConsultModals';
-import { LegalDocKind, LegalSupportModal } from './components/layout/LegalSupportModal';
+import { LegalDocKind } from './components/layout/LegalSupportModal';
 import { EditorialMaison } from './components/maison/EditorialMaison';
-import { ClientAtelier } from './components/atelier/ClientAtelier';
-import { SpecialistDesk } from './components/specialist/SpecialistDesk';
-import { AdminConsole } from './components/admin/AdminConsole';
 import {
   ProtectedView,
   SessionExpiredBanner,
 } from './components/auth/ProtectedView';
 import { ROUTES } from '../shared/rbac';
+
+const AuthModal = lazy(() =>
+  import('./components/layout/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const BillingModal = lazy(() =>
+  import('./components/layout/BillingAndConsultModals').then((m) => ({ default: m.BillingModal }))
+);
+const ConsultationModal = lazy(() =>
+  import('./components/layout/BillingAndConsultModals').then((m) => ({
+    default: m.ConsultationModal,
+  }))
+);
+const LegalSupportModal = lazy(() =>
+  import('./components/layout/LegalSupportModal').then((m) => ({
+    default: m.LegalSupportModal,
+  }))
+);
+const ClientAtelier = lazy(() =>
+  import('./components/atelier/ClientAtelier').then((m) => ({ default: m.ClientAtelier }))
+);
+const SpecialistDesk = lazy(() =>
+  import('./components/specialist/SpecialistDesk').then((m) => ({ default: m.SpecialistDesk }))
+);
+const AdminConsole = lazy(() =>
+  import('./components/admin/AdminConsole').then((m) => ({ default: m.AdminConsole }))
+);
+const NotFoundView = lazy(() =>
+  import('./components/layout/NotFoundView').then((m) => ({ default: m.NotFoundView }))
+);
+
+const KNOWN_CLIENT_ROUTES = new Set<string>(Object.values(ROUTES));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -43,12 +69,18 @@ function JobbeesShell() {
   });
   const [legalDoc, setLegalDoc] = useState<LegalDocKind>(null);
 
+  const normalizedPath = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
+  const isNotFoundRoute = surface === 'maison' && !KNOWN_CLIENT_ROUTES.has(normalizedPath);
+  const prevPathRef = useRef(currentPath);
+
   // Update page title when switching application views
   useEffect(() => {
     if (currentPath === ROUTES.LOGIN) {
       document.title = 'Sign In | jobbees';
     } else if (currentPath === ROUTES.REGISTER) {
       document.title = 'Create Account | jobbees';
+    } else if (isNotFoundRoute) {
+      document.title = 'Page Not Found (404) | jobbees';
     } else if (surface === 'maison') {
       document.title = 'jobbees — Career Stewardship & Specialist Execution';
     } else if (surface === 'atelier') {
@@ -58,11 +90,24 @@ function JobbeesShell() {
     } else {
       document.title = 'Access & Role Governance | jobbees';
     }
-  }, [surface, currentPath]);
+  }, [surface, currentPath, isNotFoundRoute]);
 
-  // Synchronize direct /login and /register URL visits with AuthModal
+  // Synchronize direct /login and /register URL visits (and Back navigation) with AuthModal
   useEffect(() => {
+    if (currentPath === ROUTES.LOGIN || currentPath === ROUTES.REGISTER) {
+      void import('./components/layout/AuthModal');
+    }
     if (authLoading) return;
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = currentPath;
+
+    const searchToken =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('resetToken') : null;
+    if (searchToken && !authenticated) {
+      setAuthModal({ open: true, mode: 'login' });
+      return;
+    }
+
     if (currentPath === ROUTES.LOGIN || currentPath === ROUTES.REGISTER) {
       if (authenticated) {
         navigateTo(ROUTES.ATELIER);
@@ -73,6 +118,8 @@ function JobbeesShell() {
           mode: currentPath === ROUTES.LOGIN ? 'login' : 'register',
         });
       }
+    } else if (prevPath === ROUTES.LOGIN || prevPath === ROUTES.REGISTER) {
+      setAuthModal((prev) => (prev.open ? { ...prev, open: false } : prev));
     }
   }, [currentPath, authenticated, authLoading, navigateTo]);
 
@@ -168,72 +215,92 @@ function JobbeesShell() {
       />
 
       <main id="main-content" tabIndex={-1}>
-        {surface === 'maison' && (
-          <EditorialMaison
-            onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-            onOpenBilling={(planId) => setBillingModal({ open: true, planId })}
-            onOpenConsultation={(serviceId) => setConsultModal({ open: true, serviceId })}
-            onOpenLegal={(doc) => setLegalDoc(doc)}
+        <Suspense
+          fallback={
+            <section className="workspace-shell" aria-busy="true">
+              <div className="editorial-container">
+                <p className="mono-index">Loading workspace view…</p>
+              </div>
+            </section>
+          }
+        >
+          {isNotFoundRoute && <NotFoundView requestedPath={currentPath} />}
+
+          {!isNotFoundRoute && surface === 'maison' && (
+            <EditorialMaison
+              onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+              onOpenBilling={(planId) => setBillingModal({ open: true, planId })}
+              onOpenConsultation={(serviceId) => setConsultModal({ open: true, serviceId })}
+              onOpenLegal={(doc) => setLegalDoc(doc)}
+            />
+          )}
+
+          {surface === 'atelier' && (
+            <ProtectedView
+              surface="atelier"
+              onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+            >
+              <ClientAtelier
+                onOpenBilling={(planId) => setBillingModal({ open: true, planId })}
+                onOpenConsultation={() => setConsultModal({ open: true })}
+              />
+            </ProtectedView>
+          )}
+
+          {surface === 'specialist' && (
+            <ProtectedView
+              surface="specialist"
+              onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+            >
+              <SpecialistDesk />
+            </ProtectedView>
+          )}
+
+          {surface === 'admin' && (
+            <ProtectedView
+              surface="admin"
+              onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+            >
+              <AdminConsole />
+            </ProtectedView>
+          )}
+        </Suspense>
+      </main>
+
+      <Suspense fallback={null}>
+        {authModal.open && (
+          <AuthModal
+            open={authModal.open}
+            initialMode={authModal.mode}
+            onClose={() => {
+              setAuthModal((prev) => ({ ...prev, open: false }));
+              if (currentPath === ROUTES.LOGIN || currentPath === ROUTES.REGISTER) {
+                navigateTo(authenticated ? ROUTES.ATELIER : ROUTES.HOME);
+              }
+            }}
           />
         )}
 
-        {surface === 'atelier' && (
-          <ProtectedView
-            surface="atelier"
-            onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-          >
-            <ClientAtelier
-              onOpenBilling={(planId) => setBillingModal({ open: true, planId })}
-              onOpenConsultation={() => setConsultModal({ open: true })}
-            />
-          </ProtectedView>
+        {billingModal.open && (
+          <BillingModal
+            open={billingModal.open}
+            selectedTierId={billingModal.planId}
+            onClose={() => setBillingModal((prev) => ({ ...prev, open: false }))}
+            onRequireAuth={() => setAuthModal({ open: true, mode: 'login' })}
+          />
         )}
 
-        {surface === 'specialist' && (
-          <ProtectedView
-            surface="specialist"
-            onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-          >
-            <SpecialistDesk />
-          </ProtectedView>
+        {consultModal.open && (
+          <ConsultationModal
+            open={consultModal.open}
+            initialServiceId={consultModal.serviceId}
+            onClose={() => setConsultModal({ open: false })}
+            onRequireAuth={() => setAuthModal({ open: true, mode: 'login' })}
+          />
         )}
 
-        {surface === 'admin' && (
-          <ProtectedView
-            surface="admin"
-            onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-          >
-            <AdminConsole />
-          </ProtectedView>
-        )}
-      </main>
-
-      <AuthModal
-        open={authModal.open}
-        initialMode={authModal.mode}
-        onClose={() => {
-          setAuthModal((prev) => ({ ...prev, open: false }));
-          if (currentPath === ROUTES.LOGIN || currentPath === ROUTES.REGISTER) {
-            navigateTo(authenticated ? ROUTES.ATELIER : ROUTES.HOME);
-          }
-        }}
-      />
-
-      <BillingModal
-        open={billingModal.open}
-        selectedTierId={billingModal.planId}
-        onClose={() => setBillingModal((prev) => ({ ...prev, open: false }))}
-        onRequireAuth={() => setAuthModal({ open: true, mode: 'login' })}
-      />
-
-      <ConsultationModal
-        open={consultModal.open}
-        initialServiceId={consultModal.serviceId}
-        onClose={() => setConsultModal({ open: false })}
-        onRequireAuth={() => setAuthModal({ open: true, mode: 'login' })}
-      />
-
-      <LegalSupportModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
+        {legalDoc && <LegalSupportModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+      </Suspense>
     </>
   );
 }

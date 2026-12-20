@@ -16,7 +16,7 @@ import { SESSION_COOKIE_NAME } from '../server/authz';
 import { createUserRecord, ensureSchema } from '../server/db';
 import { extractJobRequirements } from '../server/jobRequirementExtractor';
 import { evaluateEvidenceBasedJobMatch, validateAiMatchInterpretation } from '../server/jobMatcher';
-import { analyzeJobFit } from '../src/utils/careerEngine';
+import { analyzeJobFit } from '../server/jobFitBuilder';
 import { CareerProfile, JobOpportunity } from '../src/types/jobbees';
 import { buildRealPdf } from './pdf-fixture-builder';
 

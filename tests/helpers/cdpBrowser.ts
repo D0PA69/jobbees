@@ -18,6 +18,7 @@ export function findHeadlessChromium(): string | null {
 export class CdpClient {
   private ws: WebSocket;
   private nextId = 1;
+  private listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>();
   private pending = new Map<
     number,
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
@@ -39,6 +40,8 @@ export class CdpClient {
     this.ws.addEventListener('message', (evt) => {
       const msg = JSON.parse(String(evt.data)) as {
         id?: number;
+        method?: string;
+        params?: Record<string, unknown>;
         result?: unknown;
         error?: { message?: string };
       };
@@ -47,8 +50,23 @@ export class CdpClient {
         this.pending.delete(msg.id);
         if (msg.error) rej(new Error(msg.error.message || 'CDP error'));
         else res(msg.result);
+      } else if (msg.method) {
+        const subs = this.listeners.get(msg.method);
+        if (subs) {
+          for (const cb of subs) cb(msg.params || {});
+        }
       }
     });
+  }
+
+  on(method: string, handler: (params: Record<string, unknown>) => void): () => void {
+    let set = this.listeners.get(method);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(method, set);
+    }
+    set.add(handler);
+    return () => set?.delete(handler);
   }
 
   send<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {

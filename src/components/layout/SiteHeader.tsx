@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Bell, Check, LogOut } from 'lucide-react';
 import {
   canAccessAdminPanel,
@@ -30,7 +30,6 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const notifPopoverRef = useRef<HTMLDivElement>(null);
-  const [isWide, setIsWide] = useState(true);
 
   const unreadCount = authenticated
     ? reminders.filter((r) => !r.read && !r.done).length
@@ -54,7 +53,6 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
       menu.removeAttribute('popover');
 
       const fits = inner.scrollWidth <= inner.clientWidth + 2;
-      setIsWide(fits);
 
       if (fits) {
         header.classList.add('is-wide');
@@ -91,27 +89,27 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
     return () => ro.disconnect();
   }, [surface, authenticated, showSpecialistNav, showAdminNav, user?.role, user?.fullName, unreadCount]);
 
+  const closeMobileMenuPopover = () => {
+    const el = menuRef.current;
+    if (!el || !el.hasAttribute('popover')) return;
+    try {
+      if (el.matches(':popover-open')) {
+        el.hidePopover();
+      }
+    } catch {
+      // Ignore if popover API or top-layer state changed mid-resize
+    }
+  };
+
   const navigateSurface = (target: AppSurface) => {
     setSurface(target);
-    if (!isWide && menuRef.current?.matches(':popover-open')) {
-      try {
-        menuRef.current.hidePopover();
-      } catch {
-        // Ignore
-      }
-    }
+    closeMobileMenuPopover();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const jumpToMaisonSection = (id: string) => {
     setSurface('maison');
-    if (!isWide && menuRef.current?.matches(':popover-open')) {
-      try {
-        menuRef.current.hidePopover();
-      } catch {
-        // Ignore
-      }
-    }
+    closeMobileMenuPopover();
     requestAnimationFrame(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
     });
@@ -256,7 +254,7 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
                     type="button"
                     className="nav-link"
                     onClick={() => {
-                      menuRef.current?.hidePopover?.();
+                      closeMobileMenuPopover();
                       setSurface('atelier');
                       setAtelierTab('overview');
                     }}
@@ -267,7 +265,7 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
                     type="button"
                     className="header-utility-btn"
                     onClick={() => {
-                      menuRef.current?.hidePopover?.();
+                      closeMobileMenuPopover();
                       void signOut();
                     }}
                   >
@@ -281,7 +279,7 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
                     type="button"
                     className="header-utility-btn"
                     onClick={() => {
-                      menuRef.current?.hidePopover?.();
+                      closeMobileMenuPopover();
                       onOpenAuth('login');
                     }}
                   >
@@ -291,7 +289,7 @@ export function SiteHeader({ onOpenAuth }: SiteHeaderProps) {
                     type="button"
                     className="btn-editorial btn-compact"
                     onClick={() => {
-                      menuRef.current?.hidePopover?.();
+                      closeMobileMenuPopover();
                       onOpenAuth('register');
                     }}
                   >

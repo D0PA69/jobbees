@@ -38,6 +38,21 @@ import {
 } from './authz';
 import { readAndValidateRuntimeConfig, RuntimeConfigValidation } from './config';
 import {
+  confirmPasswordReset,
+  createPublicSupportInquiry,
+  FAVICON_SVG,
+  renderRobotsTxt,
+  renderSitemapXml,
+  requestPasswordReset,
+} from './publicRoutes';
+import {
+  createStaticFileResponse,
+  getClientIp,
+  KNOWN_SPA_ROUTES,
+  SlidingWindowRateLimiter,
+  withSecurityHeaders,
+} from './httpSecurity';
+import {
   bookConsultationAtomically,
   cancelConsultation,
   createSpecialistSlot,
@@ -125,29 +140,6 @@ const VALID_STAGES: ApplicationStage[] = [
   'Closed',
 ];
 
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-};
-
-function withSecurityHeaders(res: Response, isApi: boolean): Response {
-  const headers = new Headers(res.headers);
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'DENY');
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (isApi) {
-    headers.set('Cache-Control', 'no-store');
-  }
-  return new Response(res.body, { status: res.status, headers });
-}
-
 function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -203,6 +195,8 @@ export function createApp(options: AppOptions) {
     options.emailAdapter !== undefined
       ? options.emailAdapter
       : resolveConfiguredEmailAdapter();
+  const rateLimiter = new SlidingWindowRateLimiter();
+  const gzipCache = new Map<string, Uint8Array>();
 
   async function handleApi(req: Request, url: URL): Promise<Response> {
     const path = url.pathname;
@@ -225,11 +219,93 @@ export function createApp(options: AppOptions) {
     }
 
     // ------------------------------------------------------------------
+    // PUBLIC INQUIRY & PASSWORD RECOVERY ENDPOINTS
+    // ------------------------------------------------------------------
+    if (method === 'POST' && path === '/api/public/support') {
+      if (!verifySameOriginIfPresent(req)) {
+        return json({ error: 'ORIGIN_MISMATCH', message: 'Cross-origin request blocked.' }, 403);
+      }
+      const ip = getClientIp(req);
+      const limit = rateLimiter.consume(`pub-sup:${ip}`, 8, 15 * 60_000);
+      if (!limit.allowed) {
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Too many inquiries from this address. Please wait before retrying.',
+          },
+          429,
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+      const body = await readJsonBody(req);
+      if (!body) return json({ error: 'BAD_REQUEST', message: 'Invalid JSON payload.' }, 400);
+      const res = createPublicSupportInquiry(db, body);
+      return json(res.body, res.status);
+    }
+
+    if (method === 'POST' && path === '/api/auth/password-reset/request') {
+      if (!verifySameOriginIfPresent(req)) {
+        return json({ error: 'ORIGIN_MISMATCH', message: 'Cross-origin request blocked.' }, 403);
+      }
+      const ip = getClientIp(req);
+      const limit = rateLimiter.consume(`pwd-rst:${ip}`, 8, 15 * 60_000);
+      if (!limit.allowed) {
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Too many password recovery attempts. Try again later.',
+          },
+          429,
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+      const body = await readJsonBody(req);
+      if (!body) return json({ error: 'BAD_REQUEST', message: 'Invalid JSON payload.' }, 400);
+      const baseOrigin = runtimeCfg.appBaseUrl || url.origin;
+      const res = await requestPasswordReset(db, body, baseOrigin, emailAdapter);
+      return json(res.body, res.status);
+    }
+
+    if (method === 'POST' && path === '/api/auth/password-reset/confirm') {
+      if (!verifySameOriginIfPresent(req)) {
+        return json({ error: 'ORIGIN_MISMATCH', message: 'Cross-origin request blocked.' }, 403);
+      }
+      const ip = getClientIp(req);
+      const limit = rateLimiter.consume(`pwd-cfm:${ip}`, 10, 15 * 60_000);
+      if (!limit.allowed) {
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Too many reset confirmation attempts. Try again later.',
+          },
+          429,
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+      const body = await readJsonBody(req);
+      if (!body) return json({ error: 'BAD_REQUEST', message: 'Invalid JSON payload.' }, 400);
+      const res = await confirmPasswordReset(db, body);
+      return json(res.body, res.status);
+    }
+
+    // ------------------------------------------------------------------
     // AUTHENTICATION ENDPOINTS
     // ------------------------------------------------------------------
     if (method === 'POST' && path === '/api/auth/register') {
       if (!verifySameOriginIfPresent(req)) {
         return json({ error: 'ORIGIN_MISMATCH', message: 'Cross-origin registration blocked.' }, 403);
+      }
+      const regIp = getClientIp(req);
+      const regLimit = rateLimiter.consume(`reg:${regIp}`, 20, 15 * 60_000);
+      if (!regLimit.allowed) {
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Registration rate limit reached. Please retry later.',
+          },
+          429,
+          { 'Retry-After': String(regLimit.retryAfterSec) }
+        );
       }
       const body = await readJsonBody(req);
       if (!body) return json({ error: 'BAD_REQUEST', message: 'Invalid JSON payload.' }, 400);
@@ -329,6 +405,23 @@ export function createApp(options: AppOptions) {
         );
       }
 
+      const loginIp = getClientIp(req);
+      const loginEmailKey = `login-fail:${loginIp}:${email}`;
+      const loginIpKey = `login-fail-ip:${loginIp}`;
+      const emailCheck = rateLimiter.check(loginEmailKey, 5, 10 * 60_000);
+      const ipCheck = rateLimiter.check(loginIpKey, 25, 10 * 60_000);
+      if (!emailCheck.allowed || !ipCheck.allowed) {
+        const retryAfter = Math.max(emailCheck.retryAfterSec, ipCheck.retryAfterSec);
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Too many failed sign-in attempts. Wait before trying again or reset your password.',
+          },
+          429,
+          { 'Retry-After': String(retryAfter) }
+        );
+      }
+
       const row = db
         .query(
           'SELECT id, full_name, email, password_hash, role, region, plan FROM users WHERE email = ?'
@@ -347,6 +440,8 @@ export function createApp(options: AppOptions) {
 
       const valid = await verifyPassword(password, row ? row.password_hash : DUMMY_PASSWORD_HASH);
       if (!row || !valid) {
+        rateLimiter.record(loginEmailKey, 10 * 60_000);
+        rateLimiter.record(loginIpKey, 10 * 60_000);
         writeAuditLog(db, {
           actorUserId: row?.id ?? null,
           action: 'AUTH_LOGIN_FAILED',
@@ -358,6 +453,8 @@ export function createApp(options: AppOptions) {
           401
         );
       }
+
+      rateLimiter.reset(loginEmailKey);
 
       const prevToken = parseCookieValue(req.headers.get('cookie'), SESSION_COOKIE_NAME);
       const sess = createSession(db, req, row.id, authConfig, prevToken);
@@ -388,6 +485,38 @@ export function createApp(options: AppOptions) {
     }
 
     const auth = resolveSession(db, req, authConfig);
+
+    // Non-error session inspection for initial SPA load (avoids 401 browser console noise)
+    if (method === 'GET' && path === '/api/auth/session') {
+      const headers: Record<string, string> = {};
+      if (auth.status !== 'ok' || !auth.user || !auth.session) {
+        if (auth.clearCookieHeader) headers['Set-Cookie'] = auth.clearCookieHeader;
+        return json(
+          {
+            authenticated: false,
+            expired: auth.status === 'expired',
+            user: null,
+            csrfToken: null,
+          },
+          200,
+          headers
+        );
+      }
+      return json({
+        authenticated: true,
+        expired: false,
+        user: {
+          id: auth.user.id,
+          fullName: auth.user.fullName,
+          email: auth.user.email,
+          role: auth.user.role,
+          region: auth.user.region,
+          plan: auth.user.plan,
+          joinedAt: auth.user.createdAt.slice(0, 10),
+        },
+        csrfToken: auth.session.csrfToken,
+      });
+    }
 
     if (method === 'GET' && path === '/api/auth/me') {
       if (auth.status !== 'ok' || !auth.user || !auth.session) {
@@ -624,6 +753,18 @@ export function createApp(options: AppOptions) {
       if (deny) return deny;
       const csrfErr = requireValidCsrf(req, auth);
       if (csrfErr) return csrfErr;
+
+      const uploadLimit = rateLimiter.consume(`resume-up:${auth.user!.id}`, 15, 15 * 60_000);
+      if (!uploadLimit.allowed) {
+        return json(
+          {
+            error: 'TOO_MANY_REQUESTS',
+            message: 'Resume upload rate limit reached. Please wait a few minutes.',
+          },
+          429,
+          { 'Retry-After': String(uploadLimit.retryAfterSec) }
+        );
+      }
 
       const contentType = (req.headers.get('content-type') || '').toLowerCase();
       if (!contentType.includes('multipart/form-data')) {
@@ -1209,7 +1350,21 @@ export function createApp(options: AppOptions) {
       const seconds = typeof body?.seconds === 'number' ? Math.max(0, Math.floor(body.seconds)) : 0;
       const qType =
         row.question_type === 'System & Technical' ? 'System & Technical' : 'STAR Behavioral';
-      const rubric = evaluateInterviewResponse(qType, answerDraft);
+      const jobRow = db
+        .query('SELECT matched_skills_json FROM jobs WHERE id = ? AND owner_user_id = ?')
+        .get(String(row.job_id), auth.user!.id) as { matched_skills_json?: string } | null;
+      let reqSkills: string[] = [];
+      try {
+        if (jobRow?.matched_skills_json) reqSkills = JSON.parse(jobRow.matched_skills_json);
+      } catch {
+        reqSkills = [];
+      }
+      const rubric = evaluateInterviewResponse(qType, answerDraft, {
+        roleTitle: String(row.role_title),
+        company: String(row.company),
+        prompt: String(row.prompt),
+        requiredSkills: Array.isArray(reqSkills) ? reqSkills : [],
+      });
 
       db.query(
         'UPDATE interview_sessions SET answer_draft = ?, practiced_seconds = ?, rubric_json = ? WHERE id = ?'
@@ -1934,7 +2089,40 @@ export function createApp(options: AppOptions) {
       return new Response('Method Not Allowed', { status: 405 });
     }
 
-    const cleanPath = url.pathname === '/' ? '/index.html' : url.pathname;
+    const rawPath = url.pathname;
+    const baseOrigin = runtimeCfg.appBaseUrl || url.origin;
+
+    if (rawPath === '/robots.txt') {
+      return new Response(renderRobotsTxt(baseOrigin), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+
+    if (rawPath === '/sitemap.xml') {
+      return new Response(renderSitemapXml(baseOrigin), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+
+    if (rawPath === '/favicon.ico') {
+      return new Response(FAVICON_SVG, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/svg+xml',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
+    }
+
+    const cleanPath = rawPath === '/' ? '/index.html' : rawPath;
     const candidate = resolve(join(serveStaticDir, cleanPath.replace(/^\/+/, '')));
     const rootResolved = resolve(serveStaticDir);
 
@@ -1943,26 +2131,30 @@ export function createApp(options: AppOptions) {
       return new Response('Forbidden', { status: 403 });
     }
 
-    let filePath = candidate;
-    if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-      // SPA route fallback (never contains server secrets or specialist payloads)
-      filePath = join(rootResolved, 'index.html');
+    if (existsSync(candidate) && !statSync(candidate).isDirectory()) {
+      const ext = extname(candidate).toLowerCase();
+      return createStaticFileResponse(req, candidate, rawPath, ext, 200, gzipCache);
     }
 
-    if (!existsSync(filePath)) {
+    // Never return 200 SPA fallback for missing files with extensions (.map, .png, .txt, etc.)
+    if (/\.[a-z0-9]{1,8}$/i.test(rawPath)) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    const indexPath = join(rootResolved, 'index.html');
+    if (!existsSync(indexPath)) {
       return new Response('Not Found', { status: 404 });
     }
 
-    const ext = extname(filePath);
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const file = Bun.file(filePath);
-    return new Response(file, {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        ...(ext === '.html' ? { 'Cache-Control': 'no-cache' } : {}),
-      },
-    });
+    const normalizedRoute = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+    const httpStatus = KNOWN_SPA_ROUTES.has(normalizedRoute) ? 200 : 404;
+    return createStaticFileResponse(req, indexPath, rawPath, '.html', httpStatus, gzipCache);
   }
 
   return {
@@ -1971,9 +2163,10 @@ export function createApp(options: AppOptions) {
       if (url.pathname.startsWith('/api/')) {
         try {
           const apiRes = await handleApi(req, url);
-          return withSecurityHeaders(apiRes, true);
+          return withSecurityHeaders(req, apiRes, true);
         } catch {
           return withSecurityHeaders(
+            req,
             json(
               {
                 error: 'INTERNAL_ERROR',
@@ -1986,7 +2179,7 @@ export function createApp(options: AppOptions) {
         }
       }
       const staticRes = await handleStatic(req, url);
-      return withSecurityHeaders(staticRes, false);
+      return withSecurityHeaders(req, staticRes, false);
     },
   };
 }

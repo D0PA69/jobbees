@@ -83,6 +83,7 @@ export function mapSupportTicketWithThread(
     id: ticketId,
     ticketCode: r.ticket_code ? String(r.ticket_code) : `SUP-${ticketId.slice(-6).toUpperCase()}`,
     ownerUserId: r.owner_user_id ? String(r.owner_user_id) : null,
+    requesterEmail: r.requester_email ? String(r.requester_email) : null,
     regionLabel: String(r.region_label),
     category: (r.category ? String(r.category) : 'general') as SupportTicketCategory,
     priority: (r.priority ? String(r.priority) : 'normal') as SupportTicketPriority,

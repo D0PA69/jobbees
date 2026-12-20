@@ -13,10 +13,20 @@ export default defineConfig({
   },
   build: {
     target: 'esnext',
+    chunkSizeWarningLimit: 550,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (d) =>
+            !/(^|\/)(three|ClientAtelier|SpecialistDesk|AdminConsole|BillingAndConsultModals|LegalSupportModal|AuthModal|NotFoundView)/.test(
+              d
+            )
+        ),
+    },
     rollupOptions: {
       output: {
         manualChunks: {
-          three: ['three', '@react-three/fiber', '@react-three/drei'],
+          three: ['three'],
           gsap: ['gsap', 'lenis'],
         },
       },

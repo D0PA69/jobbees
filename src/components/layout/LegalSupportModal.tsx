@@ -78,7 +78,7 @@ export function LegalSupportModal({
       <div style={{ display: 'grid', gap: '1.25rem' }}>
         {active.sections.map((sec) => (
           <div key={sec.heading} style={{ borderBlockEnd: '1px solid var(--hairline-light)', paddingBlockEnd: '1rem' }}>
-            <h2 style={{ fontSize: '1.05rem', marginBlockEnd: '0.4rem' }}>{sec.heading}</h2>
+            <h3 style={{ fontSize: '1.05rem', marginBlockEnd: '0.4rem' }}>{sec.heading}</h3>
             <p className="body-copy" style={{ fontSize: '0.94rem', color: 'var(--text-on-light-muted)' }}>
               {sec.body}
             </p>

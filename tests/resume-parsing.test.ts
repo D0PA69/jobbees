@@ -9,7 +9,7 @@ import { SESSION_COOKIE_NAME } from '../server/authz';
 import { createUserRecord, ensureSchema } from '../server/db';
 import { MAX_RESUME_BYTES, OcrEngine } from '../server/pdfExtractor';
 import { groundLlmStructuredOutput } from '../server/resumeStructurer';
-import { analyzeJobFit } from '../src/utils/careerEngine';
+import { analyzeJobFit } from '../server/jobFitBuilder';
 import { CareerProfile } from '../src/types/jobbees';
 import { buildCorruptedPdfBytes, buildRealPdf } from './pdf-fixture-builder';
 

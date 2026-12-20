@@ -299,8 +299,8 @@ export function InterviewTab() {
                 </div>
 
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-on-light-muted)' }}>
-                  AI rubric provides structured coaching guidance only—never a prediction of live
-                  interviewer scoring.
+                  Deterministic STAR &amp; domain-keyword rubric provides structured coaching guidance
+                  only—never a prediction of live interviewer scoring.
                 </p>
               </div>
             )}

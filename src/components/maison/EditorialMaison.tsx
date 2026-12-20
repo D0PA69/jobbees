@@ -9,9 +9,9 @@ import {
   REGION_SUPPORT_META,
 } from '../../data/seedState';
 import { useJobbees } from '../../context/JobbeesContext';
-import { formatRegionPrice } from '../../utils/careerEngine';
+import { ApiError, apiRequest } from '../../utils/apiClient';
+import { formatPriceBandLabel, formatRegionPrice } from '../../utils/careerEngine';
 import { AtelierTab, MarketRegion, PlanId } from '../../types/jobbees';
-import { StaticNeuralBrainCrest } from '../three/StaticCrests';
 import { LegalDocKind } from '../layout/LegalSupportModal';
 import { handleTablistKeyDown } from '../../utils/tabKeyboard';
 
@@ -177,8 +177,12 @@ export function EditorialMaison({
 
   // Support quick inquiry state
   const [supportTopic, setSupportTopic] = useState('Pilot service & scope inquiry');
+  const [supportEmail, setSupportEmail] = useState('');
   const [supportMsg, setSupportMsg] = useState('');
-  const [supportSent, setSupportSent] = useState(false);
+  const [supportHoneypot, setSupportHoneypot] = useState('');
+  const [supportSubmitting, setSupportSubmitting] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [supportSentMsg, setSupportSentMsg] = useState<string | null>(null);
 
   // GSAP subtle editorial choreography
   useEffect(() => {
@@ -226,13 +230,50 @@ export function EditorialMaison({
 
   const handleSupportSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setSupportError(null);
+    setSupportSentMsg(null);
     if (!e.currentTarget.checkValidity()) {
       e.currentTarget.querySelector<HTMLElement>(':invalid')?.focus();
       return;
     }
-    await submitSupportTicket(supportTopic, supportMsg, region);
-    setSupportMsg('');
-    setSupportSent(true);
+
+    setSupportSubmitting(true);
+    try {
+      if (authenticated) {
+        const ticket = await submitSupportTicket(supportTopic, supportMsg, region);
+        setSupportMsg('');
+        setSupportSentMsg(
+          `Ticket ${ticket.ticketCode || ticket.id} logged for ${REGION_SUPPORT_META[region].city} (${REGION_SUPPORT_META[region].sla}). View history inside Client Atelier.`
+        );
+      } else {
+        const res = await apiRequest<{
+          inquiry: { ticketCode: string; regionLabel: string; sla: string };
+        }>('/api/public/support', {
+          method: 'POST',
+          skipExpiredHook: true,
+          body: JSON.stringify({
+            email: supportEmail,
+            topic: supportTopic,
+            message: supportMsg,
+            region,
+            website: supportHoneypot,
+          }),
+        });
+        setSupportMsg('');
+        setSupportEmail('');
+        setSupportSentMsg(
+          `Inquiry ${res.inquiry.ticketCode} logged for ${REGION_SUPPORT_META[region].city}. Our regional desk (${res.inquiry.sla}) will reply to your email.`
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to send support message right now. Please try again shortly.';
+      setSupportError(msg);
+    } finally {
+      setSupportSubmitting(false);
+    }
   };
 
   const currentStep = WORKFLOW_STEPS[activeStep];
@@ -275,9 +316,15 @@ export function EditorialMaison({
                   <button
                     type="button"
                     className="btn-editorial-outline"
-                    onClick={() => enterAtelier('overview')}
+                    onClick={() => {
+                      if (authenticated) {
+                        enterAtelier('overview');
+                      } else {
+                        document.getElementById('folio')?.scrollIntoView({ behavior: 'smooth' });
+                      }
+                    }}
                   >
-                    <span>Explore Live Workspace</span>
+                    <span>{authenticated ? 'Open Client Atelier' : 'Explore Platform Preview'}</span>
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
                 </div>
@@ -299,6 +346,44 @@ export function EditorialMaison({
               </dl>
             </div>
           </div>
+
+          <aside className="hero-dossier-panel hero-stagger" aria-label="Platform verification summary">
+            <div className="mono-index" style={{ color: 'var(--bronze-ink)' }}>
+              OPERATING ARCHITECTURE · PILOT SPECIFICATION
+            </div>
+            <h2 className="display-sub" style={{ fontSize: '1.25rem' }}>
+              Verified Evidence Before Every Application
+            </h2>
+            <div className="hero-dossier-rows">
+              <div className="hero-dossier-row">
+                <span>1. Resume Parser</span>
+                <span className="mono-index">Raw PDF Only</span>
+              </div>
+              <div className="hero-dossier-row">
+                <span>2. Fit Scoring</span>
+                <span className="mono-index">Evidence Weighted</span>
+              </div>
+              <div className="hero-dossier-row">
+                <span>3. Specialist Delegation</span>
+                <span className="mono-index">Explicit Consent Gate</span>
+              </div>
+              <div className="hero-dossier-row">
+                <span>4. Submission Proof</span>
+                <span className="mono-index">Logged Portal Receipts</span>
+              </div>
+            </div>
+            <a
+              href="#neural-atelier"
+              className="btn-editorial-outline btn-compact"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('neural-atelier')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              <span>Inspect 3D Verification Engine</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          </aside>
         </div>
       </section>
 
@@ -563,7 +648,7 @@ export function EditorialMaison({
                   </div>
                   <div className="dossier-side-note">
                     <div className="mono-index" style={{ color: 'var(--bronze-ink)', marginBlockEnd: '0.75rem' }}>
-                      Sample Tailored Packet · {PUBLIC_SHOWCASE_PREVIEW.samplePacket.company} ({PUBLIC_SHOWCASE_PREVIEW.samplePacket.version})
+                      Illustrative Tailored Packet · {PUBLIC_SHOWCASE_PREVIEW.samplePacket.company} ({PUBLIC_SHOWCASE_PREVIEW.samplePacket.version})
                     </div>
                     <p style={{ fontSize: '0.92rem', marginBlockEnd: '0.75rem' }}>
                       {PUBLIC_SHOWCASE_PREVIEW.samplePacket.summary}
@@ -600,7 +685,7 @@ export function EditorialMaison({
                   </div>
                   <div className="dossier-side-note">
                     <div className="mono-index" style={{ color: 'var(--bronze-ink)', marginBlockEnd: '0.75rem' }}>
-                      Sample Tracker Snapshot
+                      Illustrative Tracker Snapshot
                     </div>
                     <div style={{ display: 'grid', gap: '0.65rem' }}>
                       {PUBLIC_SHOWCASE_PREVIEW.sampleRoles.map((j) => (
@@ -636,7 +721,7 @@ export function EditorialMaison({
                 <div className="studio-split">
                   <div style={{ display: 'grid', gap: '1rem' }}>
                     <h3 className="display-sub">
-                      Role-Contextual STAR &amp; Technical Rehearsal
+                      Role-Contextual STAR &amp; Domain Rubric Studio
                     </h3>
                     <p className="body-copy" style={{ color: 'var(--text-on-light-muted)' }}>
                       Practice behavioral and system-design questions anchored to your real projects and
@@ -655,7 +740,7 @@ export function EditorialMaison({
                   </div>
                   <div className="dossier-side-note">
                     <div className="mono-index" style={{ color: 'var(--bronze-ink)', marginBlockEnd: '0.6rem' }}>
-                      Sample Prompt · {PUBLIC_SHOWCASE_PREVIEW.sampleInterview.company}
+                      Illustrative Rubric Sample · {PUBLIC_SHOWCASE_PREVIEW.sampleInterview.company}
                     </div>
                     <p style={{ fontSize: '0.92rem', marginBlockEnd: '0.8rem' }}>
                       “{PUBLIC_SHOWCASE_PREVIEW.sampleInterview.prompt}”
@@ -725,7 +810,14 @@ export function EditorialMaison({
           <div className="editorial-container">
             <div className="dark-atelier-grid">
               <div className="neural-stage-vessel">
-                <Suspense fallback={<StaticNeuralBrainCrest />}>
+                <Suspense
+                  fallback={
+                    <div
+                      className="neural-brain-fallback"
+                      aria-label="Loading 3D neural brain visualization"
+                    />
+                  }
+                >
                   <HollowBrainScene scrollRootSelector="#neural-atelier" />
                 </Suspense>
               </div>
@@ -870,7 +962,7 @@ export function EditorialMaison({
                           {formatRegionPrice(tier.baseInr, region)}
                         </div>
                         <div className="mono-index" style={{ opacity: 0.78 }}>
-                          {tier.cadence} · {tier.priceRangeLabel}
+                          {tier.cadence} · {formatPriceBandLabel(tier.priceRangeLabel, region)}
                         </div>
                       </div>
 
@@ -947,7 +1039,7 @@ export function EditorialMaison({
                         }}
                       >
                         <span className="mono-index" style={{ fontSize: '0.92rem' }}>
-                          {formatRegionPrice(svc.priceInr, region)} ({svc.band})
+                          {formatRegionPrice(svc.priceInr, region)} ({formatPriceBandLabel(svc.band, region)})
                         </span>
                         <button
                           type="button"
@@ -994,6 +1086,44 @@ export function EditorialMaison({
                   Contact Regional Support
                 </h3>
 
+                {/* Anti-spam honeypot hidden from keyboard & assistive technologies */}
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  className="visually-hidden"
+                  value={supportHoneypot}
+                  onChange={(e) => setSupportHoneypot(e.target.value)}
+                />
+
+                {!authenticated && (
+                  <div className="field-group">
+                    <label htmlFor="pub-sup-email" className="field-label">
+                      Your Email Address <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="pub-sup-email"
+                      name="email"
+                      type="email"
+                      className="field-control"
+                      autoComplete="email"
+                      required
+                      value={supportEmail}
+                      onChange={(e) => {
+                        setSupportEmail(e.target.value);
+                        setSupportError(null);
+                      }}
+                      data-error="pub-sup-email-err"
+                      placeholder="you@domain.com"
+                    />
+                    <div id="pub-sup-email-err" className="error-msg">
+                      Error: Enter a valid email address so our desk can respond.
+                    </div>
+                  </div>
+                )}
+
                 <div className="field-group">
                   <label htmlFor="pub-sup-topic" className="field-label">
                     Topic
@@ -1031,7 +1161,8 @@ export function EditorialMaison({
                     value={supportMsg}
                     onChange={(e) => {
                       setSupportMsg(e.target.value);
-                      setSupportSent(false);
+                      setSupportSentMsg(null);
+                      setSupportError(null);
                     }}
                     data-error="pub-sup-err"
                     placeholder="Tell us your target roles, market, or governance question..."
@@ -1041,22 +1172,42 @@ export function EditorialMaison({
                   </div>
                 </div>
 
-                {supportSent && (
+                {supportError && (
                   <p
-                    role="status"
+                    role="alert"
                     style={{
-                      color: '#8DE0AC',
+                      color: 'var(--status-err)',
+                      backgroundColor: 'var(--status-err-bg)',
+                      border: '1px solid var(--status-err)',
+                      padding: '0.75rem 0.9rem',
                       fontSize: '0.88rem',
                       marginBlockEnd: '1rem',
                     }}
                   >
-                    Inquiry logged for {REGION_SUPPORT_META[region].city} ({REGION_SUPPORT_META[region].sla}).
-                    View ticket history inside Client Atelier → Concierge &amp; Support.
+                    {supportError}
                   </p>
                 )}
 
-                <button type="submit" className="btn-editorial">
-                  Send to {REGION_SUPPORT_META[region].city} Desk
+                {supportSentMsg && (
+                  <p
+                    role="status"
+                    style={{
+                      color: 'var(--status-ok)',
+                      backgroundColor: 'var(--status-ok-bg)',
+                      border: '1px solid var(--status-ok)',
+                      padding: '0.75rem 0.9rem',
+                      fontSize: '0.88rem',
+                      marginBlockEnd: '1rem',
+                    }}
+                  >
+                    {supportSentMsg}
+                  </p>
+                )}
+
+                <button type="submit" className="btn-editorial" disabled={supportSubmitting}>
+                  {supportSubmitting
+                    ? 'Dispatching…'
+                    : `Send to ${REGION_SUPPORT_META[region].city} Desk`}
                 </button>
               </form>
             </div>
@@ -1142,7 +1293,7 @@ export function EditorialMaison({
                 AI, and human specialist execution.
               </p>
               <span className="mono-index" style={{ color: 'var(--bronze)' }}>
-                support@jobbees.atelier · Bengaluru · Dubai · London · Singapore
+                support@jobbees.in · jobbees Career Services (Pilot Operations) · Bengaluru · Dubai · London · Singapore
               </span>
             </div>
 
@@ -1212,7 +1363,7 @@ export function EditorialMaison({
               color: 'var(--text-on-dark-muted)',
             }}
           >
-            <span>© 2026 jobbees Career Atelier. No hiring or salary outcomes are guaranteed.</span>
+            <span>© 2026 jobbees Career Services. Pilot operations — no hiring or salary outcomes are guaranteed.</span>
             <span>Private encrypted storage · Zero job-portal passwords stored.</span>
           </div>
         </div>

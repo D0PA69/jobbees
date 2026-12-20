@@ -19,7 +19,7 @@ export const PRICING_TIERS: PricingTier[] = [
     id: 'free',
     code: '01',
     name: 'Foundation Dossier',
-    cadence: 'INR 0 · Permanent',
+    cadence: 'Permanent',
     baseInr: 0,
     priceRangeLabel: 'Free Entry',
     humanIncluded: false,
@@ -50,7 +50,7 @@ export const PRICING_TIERS: PricingTier[] = [
       'Explainable Job-Fit Engine & Skill-Gap Matrix',
       'Role-specific resume tailoring & cover-letter versions',
       'LinkedIn profile alignment & 180-day career roadmap',
-      'AI Interview Studio & Weekly Progress Analytics',
+      'Role-Calibrated STAR Rubric Studio & Progress Analytics',
     ],
   },
   {
@@ -100,7 +100,7 @@ export const ALA_CARTE_SERVICES = [
     priceInr: 1499,
     band: 'INR 999–1,999',
     turnaround: '48 business hours · 1 revision round',
-    specialist: 'Meera Krishnan · Principal Career Specialist',
+    specialist: 'Senior Engineering Specialist Desk · Assigned On Booking',
     scope:
       'Line-by-line engineering/product narrative audit, confirmed metric alignment, and headline/About rewrite.',
   },
@@ -110,7 +110,7 @@ export const ALA_CARTE_SERVICES = [
     priceInr: 1999,
     band: 'INR 999–2,499',
     turnaround: '60 min live session + written rubric',
-    specialist: 'Rohan Deshmukh · Staff Engineering Advisor',
+    specialist: 'Staff Engineering Interview Panel · Assigned On Booking',
     scope:
       'Role-calibrated architecture & behavioral simulation with documented rubric scoring and next-step drills.',
   },
@@ -120,7 +120,7 @@ export const ALA_CARTE_SERVICES = [
     priceInr: 1799,
     band: 'INR 1,499–2,499',
     turnaround: '45 min consultation + 90-day roadmap',
-    specialist: 'Ananya Sen · Senior Product & Leadership Coach',
+    specialist: 'Senior Product & Engineering Strategy Desk · Assigned On Booking',
     scope:
       'Role-family positioning across Bengaluru, Remote, UAE, UK, or Singapore markets with realistic timeline milestones.',
   },
@@ -130,7 +130,7 @@ export const ALA_CARTE_SERVICES = [
     priceInr: 2499,
     band: 'INR 1,999–2,999',
     turnaround: '24 business hours · Written brief',
-    specialist: 'Vikram Nair · Compensation & Career Strategist',
+    specialist: 'Compensation & Offer Review Desk · Assigned On Booking',
     scope:
       'Equity, ESOP liquidity, variable split, and counter-offer framing anchored strictly to your priorities.',
   },
@@ -219,9 +219,9 @@ export const PUBLIC_SHOWCASE_PREVIEW = {
     ],
   },
   sampleRoles: [
-    { id: 'sr-1', company: 'Razorpay', title: 'Staff Backend Engineer — Core Settlement', fitScore: 91, version: 'v2.1', status: 'Interview' },
-    { id: 'sr-2', company: 'Postman', title: 'Principal Platform Engineer — API Mesh', fitScore: 84, version: 'v1.4', status: 'Delegated' },
-    { id: 'sr-3', company: 'Careem', title: 'Lead Infrastructure Engineer — Cloud Treasury', fitScore: 86, version: 'v1.2', status: 'Applied' },
+    { id: 'sr-1', company: 'Sample Fintech Employer', title: 'Staff Backend Engineer — Core Settlement', fitScore: 91, version: 'v2.1 (Illustrative)', status: 'Interview' },
+    { id: 'sr-2', company: 'Sample API Platform', title: 'Principal Platform Engineer — API Mesh', fitScore: 84, version: 'v1.4 (Illustrative)', status: 'Delegated' },
+    { id: 'sr-3', company: 'Sample Cloud Treasury', title: 'Lead Infrastructure Engineer — Cloud Treasury', fitScore: 86, version: 'v1.2 (Illustrative)', status: 'Applied' },
   ],
   sampleInterview: {
     company: 'Staff Backend Loop',

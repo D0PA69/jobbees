@@ -403,9 +403,21 @@ export function JobbeesProvider({ children }: { children: React.ReactNode }) {
   const refreshSession = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const me = await apiRequest<{ user: UserAccount; csrfToken: string }>('/api/auth/me', {
+      const me = await apiRequest<{
+        authenticated: boolean;
+        expired?: boolean;
+        user: UserAccount | null;
+        csrfToken: string | null;
+      }>('/api/auth/session', {
         skipExpiredHook: true,
       });
+      if (!me.authenticated || !me.user || !me.csrfToken) {
+        if (me.expired) {
+          setSessionExpiredNotice(true);
+        }
+        clearProtectedState();
+        return;
+      }
       setApiCsrfToken(me.csrfToken);
       setUser(me.user);
       setPublicRegion(me.user.region);

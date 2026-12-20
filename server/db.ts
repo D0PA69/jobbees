@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { UserRole } from '../shared/rbac';
 import { createEmptyStructuredResume } from '../shared/resume';
+import { ensurePublicSupportAndResetSchema } from './publicRoutes';
 import { runBusinessMigrationAudit } from './businessMigration';
 import { hashPassword } from './crypto';
 import { runConsentAndMigrationAudit } from './delegation';
@@ -444,6 +445,7 @@ export function ensureSchema(db: Database): void {
   runResumeMigrationAudit(db);
   runJobMatchingMigrationAudit(db);
   runBusinessMigrationAudit(db);
+  ensurePublicSupportAndResetSchema(db);
 }
 
 export function initializeEmptyProfileForUser(
