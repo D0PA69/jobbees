@@ -682,7 +682,7 @@ export function HollowBrainScene({ scrollRootSelector }: { scrollRootSelector?: 
 
     const computeScrollProgress = () => {
       const targetEl =
-        window.innerWidth >= 980 && scrollRootSelector
+        window.innerWidth >= 1081 && scrollRootSelector
           ? document.querySelector<HTMLElement>(scrollRootSelector) || container
           : container;
       if (targetEl) {

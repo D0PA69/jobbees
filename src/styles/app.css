@@ -378,6 +378,13 @@
     grid-template-columns: 1fr;
     align-items: center;
   }
+
+  .hero-dossier-panel,
+  .hero-meta-item dt,
+  .step-detail-folio > div:first-of-type > .mono-index:first-child,
+  .dossier-side-note > .mono-index:first-child {
+    display: none;
+  }
 }
 
 @media (max-height: 460px) and (orientation: landscape) {
@@ -926,6 +933,31 @@
   .folio-panel-sand,
   .folio-panel-dark {
     padding: clamp(1rem, 3.5vw, 1.5rem);
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1080px) {
+  .dark-atelier-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .neural-atelier-band {
+    background: radial-gradient(ellipse 92% 58% at 50% 34%, #000000 0%, #0a070b 58%, #17120f 100%);
+    overflow-x: clip;
+  }
+
+  .neural-stage-vessel {
+    inline-size: calc(100% + (var(--gutter) * 2));
+    max-inline-size: none;
+    margin-inline: calc(var(--gutter) * -1);
+    block-size: clamp(38rem, 88vw, 58rem);
+    min-block-size: 38rem;
+  }
+
+  .neural-brain-canvas-wrap {
+    position: relative;
+    inline-size: 100%;
+    block-size: 100%;
   }
 }
 

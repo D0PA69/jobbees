@@ -381,5 +381,51 @@ describe('QA Audit Remediation Verification', () => {
       expression: `Boolean(document.querySelector('dialog[open]'))`,
     });
     expect(loginOpenAfter.result.value).toBe(false);
+
+    // Tablet 972px breakpoint cleanly hides tablet-scoped hero/meta/eyebrow elements and expands brain stage with 0px overflow
+    await browser.cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 972,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await Bun.sleep(250);
+    const tablet972 = await browser.cdp.send<{
+      result: {
+        value: {
+          overflowPx: number;
+          dtHiddenCount: number;
+          heroPanelHidden: boolean;
+          stepToolsLabelHidden: boolean;
+          folioSideLabelHidden: boolean;
+          vesselHeight: number;
+        };
+      };
+    }>('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => {
+        const hidden = (sel) => {
+          const el = document.querySelector(sel);
+          return el ? getComputedStyle(el).display === 'none' : true;
+        };
+        const vRect = document.querySelector('.neural-stage-vessel')?.getBoundingClientRect();
+        return {
+          overflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+          dtHiddenCount: [...document.querySelectorAll('.hero-meta-item dt')].filter((el) => getComputedStyle(el).display === 'none').length,
+          heroPanelHidden: hidden('.hero-dossier-panel'),
+          stepToolsLabelHidden: hidden('.step-detail-folio > div:first-of-type > .mono-index:first-child'),
+          folioSideLabelHidden: hidden('.dossier-side-note > .mono-index:first-child'),
+          vesselHeight: vRect ? Math.round(vRect.height) : 0,
+        };
+      })()`,
+    });
+    expect(tablet972.result.value).toEqual({
+      overflowPx: 0,
+      dtHiddenCount: 3,
+      heroPanelHidden: true,
+      stepToolsLabelHidden: true,
+      folioSideLabelHidden: true,
+      vesselHeight: 855,
+    });
   }, 45000);
 });
