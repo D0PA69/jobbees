@@ -302,12 +302,21 @@ describe('QA Audit Remediation Verification', () => {
       })()`,
     });
 
-    // Wait briefly for lazy AuthModal to open and close it cleanly
-    await Bun.sleep(200);
-    await browser.cdp.send('Runtime.evaluate', {
-      expression: `document.querySelector('dialog[open] button[aria-label^="Close"]')?.click()`,
-    });
-    await Bun.sleep(100);
+    // Wait deterministically for lazy AuthModal to open and close it cleanly before testing /login navigation
+    for (let i = 0; i < 20; i++) {
+      const probe = await browser.cdp.send<{ result: { value: boolean } }>('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `Boolean(document.querySelector('dialog[open] button[aria-label^="Close"]'))`,
+      });
+      if (probe.result.value) {
+        await browser.cdp.send('Runtime.evaluate', {
+          expression: `document.querySelector('dialog[open] button[aria-label^="Close"]')?.click()`,
+        });
+        break;
+      }
+      await Bun.sleep(100);
+    }
+    await Bun.sleep(150);
     const pricingAfterToggle = await browser.cdp.send<{
       result: { value: { hasGbp: boolean; hasInrBandLeak: boolean; darkErrColor: string } };
     }>('Runtime.evaluate', {
@@ -382,7 +391,7 @@ describe('QA Audit Remediation Verification', () => {
     });
     expect(loginOpenAfter.result.value).toBe(false);
 
-    // Tablet 972px breakpoint cleanly hides tablet-scoped hero/meta/eyebrow elements and expands brain stage with 0px overflow
+    // Tablet 972px breakpoint cleanly hides tablet-scoped hero/meta/eyebrow elements and sizes brain wrap with 0px overflow
     await browser.cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 972,
       height: 900,
@@ -398,7 +407,10 @@ describe('QA Audit Remediation Verification', () => {
           heroPanelHidden: boolean;
           stepToolsLabelHidden: boolean;
           folioSideLabelHidden: boolean;
-          vesselHeight: number;
+          wrapHeight: number;
+          wrapWidth: number;
+          wrapLeft: number;
+          wrapPosition: string | null;
         };
       };
     }>('Runtime.evaluate', {
@@ -408,14 +420,19 @@ describe('QA Audit Remediation Verification', () => {
           const el = document.querySelector(sel);
           return el ? getComputedStyle(el).display === 'none' : true;
         };
-        const vRect = document.querySelector('.neural-stage-vessel')?.getBoundingClientRect();
+        const wrapEl = document.querySelector('.neural-brain-canvas-wrap');
+        const wRect = wrapEl?.getBoundingClientRect();
+        const wStyle = wrapEl ? getComputedStyle(wrapEl) : null;
         return {
           overflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
           dtHiddenCount: [...document.querySelectorAll('.hero-meta-item dt')].filter((el) => getComputedStyle(el).display === 'none').length,
           heroPanelHidden: hidden('.hero-dossier-panel'),
           stepToolsLabelHidden: hidden('.step-detail-folio > div:first-of-type > .mono-index:first-child'),
           folioSideLabelHidden: hidden('.dossier-side-note > .mono-index:first-child'),
-          vesselHeight: vRect ? Math.round(vRect.height) : 0,
+          wrapHeight: wRect ? Math.round(wRect.height) : 0,
+          wrapWidth: wRect ? Math.round(wRect.width) : 0,
+          wrapLeft: wStyle ? Math.round(parseFloat(wStyle.left)) : 0,
+          wrapPosition: wStyle ? wStyle.position : null,
         };
       })()`,
     });
@@ -425,7 +442,10 @@ describe('QA Audit Remediation Verification', () => {
       heroPanelHidden: true,
       stepToolsLabelHidden: true,
       folioSideLabelHidden: true,
-      vesselHeight: 855,
+      wrapHeight: 941,
+      wrapWidth: 750,
+      wrapLeft: -46,
+      wrapPosition: 'relative',
     });
   }, 45000);
 });
